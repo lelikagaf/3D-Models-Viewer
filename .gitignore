@@ -1,0 +1,17 @@
+bin/
+obj/
+.vs/
+.idea/
+
+*.user
+*.suo
+
+# Purchased 3D assets and generated runtime meshes are not redistributable.
+/Models/*.obj
+/Models/*.mtl
+/Models/textures/
+*.max
+*.fbx
+*.3ds
+*.zip
+*.rar
