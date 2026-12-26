@@ -1,7 +1,7 @@
 using System.Globalization;
 using OpenTK.Mathematics;
 
-namespace WinFormsOpenGLCube.Rendering;
+namespace ModelsViewer.Rendering;
 
 internal static class ObjWireMesh
 {

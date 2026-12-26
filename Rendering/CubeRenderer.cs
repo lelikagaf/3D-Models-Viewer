@@ -1,7 +1,7 @@
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
 
-namespace WinFormsOpenGLCube.Rendering;
+namespace ModelsViewer.Rendering;
 
 public sealed class CubeRenderer : IDisposable
 {

@@ -16,6 +16,8 @@
   <ItemGroup>
     <None Include="Shaders\*.vert" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Shaders\*.frag" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Models\CHAMBER.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Models\*.rgba" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Models\*.obj" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

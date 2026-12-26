@@ -1,7 +1,7 @@
 using System.Globalization;
 using OpenTK.Mathematics;
 
-namespace WinFormsOpenGLCube.Rendering;
+namespace ModelsViewer.Rendering;
 
 internal sealed record FilledMeshData(
     float[] VertexData,
@@ -9,15 +9,17 @@ internal sealed record FilledMeshData(
     uint[] TransparentGlassIndices,
     uint[] WireIndices,
     int VertexCount,
-    int TriangleCount);
+    int TriangleCount,
+    float Radius);
 
 internal static class FilledObjMesh
 {
-    public static FilledMeshData Load(string path)
+    public static FilledMeshData Load(string path, ModelKind kind = ModelKind.Generic)
     {
         var sourcePositions = new List<Vector3>();
         var sourceColors = new List<Vector3>();
         var sourceNormals = new List<Vector3>();
+        var materials = new List<byte>();
         var sourcePlateVertices = new List<bool>();
 
         var positions = new List<Vector3>();
@@ -30,7 +32,8 @@ internal static class FilledObjMesh
 
         foreach (var rawLine in File.ReadLines(path))
         {
-            var line = rawLine.Trim();
+            int comment = rawLine.IndexOf('#');
+            var line = (comment < 0 ? rawLine : rawLine[..comment]).Replace('\t', ' ').Trim();
             if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal))
             {
                 continue;
@@ -42,12 +45,20 @@ internal static class FilledObjMesh
             }
             else if (line.StartsWith("v ", StringComparison.Ordinal))
             {
+                if (kind == ModelKind.Chamber)
+                {
+                    materials.Add(currentObject switch
+                    {
+                        "rear" => 1, "slab" => 2, "iron" => 3, "wood" => 4,
+                        "fire" => 5, "figure" => 6, _ => 0
+                    });
+                }
                 ParseVertex(
                     line,
                     sourcePositions,
                     sourceColors,
                     sourcePlateVertices,
-                    string.Equals(currentObject, "plate", StringComparison.Ordinal));
+                    kind == ModelKind.Karoq && string.Equals(currentObject, "plate", StringComparison.Ordinal));
             }
             else if (line.StartsWith("vn ", StringComparison.Ordinal))
             {
@@ -75,14 +86,25 @@ internal static class FilledObjMesh
             throw new InvalidOperationException($"OBJ model has no usable filled geometry: {path}");
         }
 
-        NormalizePositions(positions);
+        if (kind == ModelKind.Chamber)
+        {
+            // Center the orbit halfway between the near edge and the back of the wall.
+            for (int i = 0; i < positions.Count; i++)
+                positions[i] = (positions[i] - new Vector3(160, 95, -32)) * ChamberView.Scale;
+        }
+        else NormalizePositions(positions);
         var calculatedNormals = CalculateNormals(positions, triangles);
         var normals = MergeNormals(explicitNormals, calculatedNormals);
         var plateData = BuildPlateData(positions, plateVertices);
+        if (kind == ModelKind.Chamber)
+        {
+            foreach (var (vertex, index) in vertices)
+                plateData[index].X = materials[vertex.PositionIndex];
+        }
         var vertexData = BuildVertexData(positions, normals, colors, plateData);
         var (indices, transparentGlassIndices) = SplitTransparentGlassIndices(
             triangles,
-            colors);
+            colors, kind == ModelKind.Mazda6);
         var wireIndices = BuildWireIndices(triangles, positions.Count);
 
         return new FilledMeshData(
@@ -91,7 +113,8 @@ internal static class FilledObjMesh
             transparentGlassIndices,
             wireIndices,
             positions.Count,
-            triangles.Count / 3);
+            triangles.Count / 3,
+            MathF.Max(0.001f, positions.Max(v => v.Length)));
     }
 
     private static void ParseVertex(
@@ -124,7 +147,7 @@ internal static class FilledObjMesh
         }
 
         var normal = new Vector3(ParseFloat(parts[1]), ParseFloat(parts[2]), ParseFloat(parts[3]));
-        normals.Add(normal.LengthSquared > 1e-10f ? Vector3.Normalize(normal) : Vector3.UnitY);
+        normals.Add(normal.LengthSquared > 1e-10f ? Vector3.Normalize(normal) : Vector3.Zero);
     }
 
     private static void ParseFace(
@@ -196,7 +219,10 @@ internal static class FilledObjMesh
 
     private static float ParseFloat(string value)
     {
-        return float.Parse(value, CultureInfo.InvariantCulture);
+        if (!float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            || !float.IsFinite(number))
+            throw new InvalidDataException($"Invalid OBJ number: {value}");
+        return number;
     }
 
     private static void NormalizePositions(List<Vector3> positions)
@@ -246,7 +272,7 @@ internal static class FilledObjMesh
             var edgeOne = positions[b] - positions[a];
             var edgeTwo = positions[c] - positions[a];
             var faceNormal = Vector3.Cross(edgeOne, edgeTwo);
-            if (faceNormal.LengthSquared < 1e-10f)
+            if (faceNormal.LengthSquared < 1e-22f)
             {
                 continue;
             }
@@ -258,7 +284,7 @@ internal static class FilledObjMesh
 
         for (var i = 0; i < normals.Length; i++)
         {
-            normals[i] = normals[i].LengthSquared > 1e-10f
+            normals[i] = normals[i].LengthSquared > 1e-22f
                 ? Vector3.Normalize(normals[i])
                 : Vector3.UnitY;
         }
@@ -374,7 +400,7 @@ internal static class FilledObjMesh
 
     private static (uint[] Opaque, uint[] TransparentGlass) SplitTransparentGlassIndices(
         IReadOnlyList<int> triangles,
-        IReadOnlyList<Vector3> colors)
+        IReadOnlyList<Vector3> colors, bool mazda)
     {
         var opaque = new List<uint>(triangles.Count);
         var transparentGlass = new List<uint>();
@@ -385,7 +411,7 @@ internal static class FilledObjMesh
             var a = triangles[i];
             var b = triangles[i + 1];
             var c = triangles[i + 2];
-            var destination = IsMazdaGlass(colors[a])
+            var destination = mazda && IsMazdaGlass(colors[a])
                 && IsMazdaGlass(colors[b])
                 && IsMazdaGlass(colors[c])
                     ? transparentGlass

@@ -1,4 +1,4 @@
-namespace WinFormsOpenGLCube;
+namespace ModelsViewer;
 
 internal static class Program
 {
