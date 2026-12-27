@@ -9,7 +9,7 @@ if (!File.Exists("ModelsViewer.csproj")) throw new Exception("Run from the viewe
 string[] names = ["Страж", "Дуэлянтка", "Кузнец", "Отряд"];
 for (int i = 0; i < 4; i++)
 {
-    using var file = new StreamWriter(Path.Combine(dir, $"Golden - {names[i]}.obj"));
+    using var file = new StreamWriter(Path.Combine(dir, $"Rovekarn Gold - {names[i]}.obj"));
     var mesh = new Forge(file);
     if (i < 3) mesh.Warrior(i, 0);
     else for (int j = 0; j < 3; j++) mesh.Warrior(j, (j - 1) * 3.25f);
